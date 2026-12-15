@@ -250,7 +250,10 @@ def get_interventions(
 
 
 @router.get("/stats")
-def get_intervention_stats(db: Session = Depends(get_db)):
+def get_intervention_stats(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     total = db.query(models.Intervention).count()
     pending = (
         db.query(models.Intervention)
@@ -285,7 +288,11 @@ def get_intervention_stats(db: Session = Depends(get_db)):
 
 
 @router.get("/{intervention_id}")
-def get_intervention(intervention_id: str, db: Session = Depends(get_db)):
+def get_intervention(
+    intervention_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     intervention = (
         db.query(models.Intervention)
         .filter(models.Intervention.id == intervention_id)
@@ -406,7 +413,10 @@ def delete_intervention(
 
 @router.post("/{intervention_id}/log")
 def add_intervention_log(
-    intervention_id: str, log_entry: dict, db: Session = Depends(get_db)
+    intervention_id: str,
+    log_entry: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     intervention = (
         db.query(models.Intervention)
@@ -428,7 +438,11 @@ def add_intervention_log(
 
 
 @router.get("/{intervention_id}/logs")
-def get_intervention_logs(intervention_id: str, db: Session = Depends(get_db)):
+def get_intervention_logs(
+    intervention_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     logs = (
         db.query(models.InterventionLog)
         .filter(models.InterventionLog.intervention_id == intervention_id)

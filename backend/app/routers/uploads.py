@@ -1,5 +1,7 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from fastapi.responses import FileResponse
+from app.utils.auth import get_current_user
+from app.models import models
 import os
 import uuid
 import shutil
@@ -89,7 +91,22 @@ async def get_root_upload(filename: str):
 
 
 ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"]
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB (allow larger uploads then compress)
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 Mo maximum
+
+
+def has_valid_image_magic_bytes(data: bytes) -> bool:
+    """Vérification binaire stricte (magic bytes) anti-fichiers piégés"""
+    if not data or len(data) < 12:
+        return False
+    if data[:3] == b"\xff\xd8\xff":  # JPEG
+        return True
+    if data[:8] == b"\x89PNG\r\n\x1a\n":  # PNG
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":  # WebP
+        return True
+    if data[:6] in (b"GIF87a", b"GIF89a"):  # GIF
+        return True
+    return False
 
 
 def optimize_image(image_data: bytes, max_size=(1024, 1024), quality=80) -> bytes:
@@ -112,8 +129,12 @@ def optimize_image(image_data: bytes, max_size=(1024, 1024), quality=80) -> byte
 
 
 @router.post("/photo/{pupil_id}")
-async def upload_pupil_photo(pupil_id: str, file: UploadFile = File(...)):
-    """Upload and optimize a photo for a pupil"""
+async def upload_pupil_photo(
+    pupil_id: str,
+    file: UploadFile = File(...),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Upload and optimize a photo for a pupil (authentifié + magic bytes)"""
 
     # Validate file type
     if file.content_type not in ALLOWED_IMAGE_TYPES:
@@ -129,15 +150,22 @@ async def upload_pupil_photo(pupil_id: str, file: UploadFile = File(...)):
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(
             status_code=400,
-            detail=f"Fichier trop volumineux. Maximum avant compression: {MAX_FILE_SIZE // (1024*1024)}MB",
+            detail=f"Fichier trop volumineux. Maximum: {MAX_FILE_SIZE // (1024*1024)} Mo",
+        )
+
+    # Validate real binary signature (magic bytes)
+    if not has_valid_image_magic_bytes(content):
+        raise HTTPException(
+            status_code=400,
+            detail="Signature binaire d'image invalide (seuls JPEG, PNG, WebP et GIF réels sont acceptés).",
         )
 
     try:
         # Optimize on the fly
         optimized_content = optimize_image(content)
 
-        # Save as .webp
-        filename = f"{pupil_id}_{uuid.uuid4().hex[:8]}.webp"
+        # Save with randomized UUID filename
+        filename = f"pupil_{uuid.uuid4().hex}.webp"
         filepath = UPLOAD_DIR / "photos" / filename
 
         with open(filepath, "wb") as f:
@@ -161,15 +189,21 @@ async def upload_pupil_photo(pupil_id: str, file: UploadFile = File(...)):
 
 
 @router.post("/photo/user/{user_id}")
-async def upload_user_photo(user_id: str, file: UploadFile = File(...)):
-    """Upload and optimize a photo for a team member (user)"""
+async def upload_user_photo(
+    user_id: str,
+    file: UploadFile = File(...),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Upload and optimize a photo for a team member (authentifié + magic bytes)"""
 
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail="Type de fichier non autorisé")
 
     content = await file.read()
     if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=400, detail="Fichier trop volumineux")
+        raise HTTPException(status_code=400, detail="Fichier trop volumineux (max 5 Mo)")
+    if not has_valid_image_magic_bytes(content):
+        raise HTTPException(status_code=400, detail="Signature binaire d'image invalide.")
 
     try:
         optimized_content = optimize_image(
@@ -190,10 +224,37 @@ async def upload_user_photo(user_id: str, file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"Erreur: {str(e)}")
 
 
+def _safe_contained_path(base_dir: Path, filename: str) -> Path:
+    safe_name = Path(str(filename or "")).name
+    if not safe_name or safe_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide")
+    resolved_base = base_dir.resolve()
+    candidate = (resolved_base / safe_name).resolve()
+    if not candidate.is_relative_to(resolved_base):
+        raise HTTPException(status_code=403, detail="Accès fichier refusé")
+    return candidate
+
+
+def _detect_document_magic(content: bytes) -> str | None:
+    if len(content) < 8:
+        return None
+    if content[:5] == b"%PDF-":
+        return "pdf"
+    if content[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if content[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "webp"
+    if content[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return None
+
+
 @router.get("/photos/{filename}")
 async def get_photo(filename: str):
-    """Serve a photo"""
-    filepath = UPLOAD_DIR / "photos" / filename
+    """Serve a photo (confinement anti path-traversal)"""
+    filepath = _safe_contained_path(UPLOAD_DIR / "photos", filename)
 
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="Photo non trouvée")
@@ -202,9 +263,12 @@ async def get_photo(filename: str):
 
 
 @router.delete("/photo/{filename}")
-async def delete_photo(filename: str):
-    """Delete a photo"""
-    filepath = UPLOAD_DIR / "photos" / filename
+async def delete_photo(
+    filename: str,
+    current_user: models.User = Depends(get_current_user),
+):
+    """Delete a photo (authentification requise + anti path-traversal)"""
+    filepath = _safe_contained_path(UPLOAD_DIR / "photos", filename)
 
     if filepath.exists():
         os.remove(filepath)
@@ -214,13 +278,16 @@ async def delete_photo(filename: str):
 
 
 @router.post("/document")
-async def upload_document(file: UploadFile = File(...), document_type: str = "other"):
-    """Upload a document (PDF, images)"""
-
+async def upload_document(
+    file: UploadFile = File(...),
+    document_type: str = "other",
+    current_user: models.User = Depends(get_current_user),
+):
+    """Upload a document (PDF, images) — authentification + magic bytes stricts"""
     allowed_types = ALLOWED_IMAGE_TYPES + ["application/pdf"]
 
     if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail=f"Type de fichier non autorisé")
+        raise HTTPException(status_code=400, detail="Type de fichier non autorisé")
 
     content = await file.read()
 
@@ -229,9 +296,16 @@ async def upload_document(file: UploadFile = File(...), document_type: str = "ot
             status_code=400, detail="Fichier trop volumineux. Maximum: 10MB"
         )
 
-    ext = file.filename.split(".")[-1] if "." in file.filename else "pdf"
-    filename = f"{document_type}_{uuid.uuid4().hex}.{ext}"
-    filepath = UPLOAD_DIR / "documents" / filename
+    ext = _detect_document_magic(content)
+    if not ext:
+        raise HTTPException(
+            status_code=400,
+            detail="Signature binaire non conforme (seuls PDF, JPEG, PNG, WebP et GIF sont autorisés)",
+        )
+
+    safe_doc_type = "".join(c for c in str(document_type or "other") if c.isalnum() or c in ("_", "-"))[:30] or "other"
+    filename = f"{safe_doc_type}_{uuid.uuid4().hex}.{ext}"
+    filepath = _safe_contained_path(UPLOAD_DIR / "documents", filename)
 
     with open(filepath, "wb") as f:
         f.write(content)
@@ -244,9 +318,12 @@ async def upload_document(file: UploadFile = File(...), document_type: str = "ot
 
 
 @router.get("/documents/{filename}")
-async def get_document(filename: str):
-    """Serve a document"""
-    filepath = UPLOAD_DIR / "documents" / filename
+async def get_document(
+    filename: str,
+    current_user: models.User = Depends(get_current_user),
+):
+    """Serve a confidential document (authentification requise + anti path-traversal)"""
+    filepath = _safe_contained_path(UPLOAD_DIR / "documents", filename)
 
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="Document non trouvé")

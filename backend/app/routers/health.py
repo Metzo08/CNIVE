@@ -225,7 +225,10 @@ def create_health_record(
 
 
 @router.get("/stats")
-def get_health_stats(db: Session = Depends(get_db)):
+def get_health_stats(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     total_pupils = db.query(models.Pupil).count()
     cmu_enrolled = (
         db.query(models.HealthRecord)

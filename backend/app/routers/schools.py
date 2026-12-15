@@ -4,7 +4,7 @@ from typing import List, Optional
 from database import get_db
 from app.models import models
 from pydantic import BaseModel
-from app.utils.auth import get_current_user
+from app.utils.auth import get_current_user, require_admin
 from app.routers.audit import log_action
 import uuid
 
@@ -127,19 +127,29 @@ def get_schools_count(
     return {"count": count}
 
 
-# Seed initial pilot schools - GET method for easy browser access
+# Seed initial pilot schools — réservé strictement aux administrateurs
 @router.get("/seed/pilot-schools")
-def seed_pilot_schools_get(db: Session = Depends(get_db)):
+def seed_pilot_schools_get(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     return _seed_pilot_schools(db)
 
 
 @router.post("/seed/pilot-schools")
-def seed_pilot_schools_post(db: Session = Depends(get_db)):
+def seed_pilot_schools_post(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     return _seed_pilot_schools(db)
 
 
 @router.get("/{school_id}", response_model=SchoolResponse)
-def get_school(school_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_school(
+    school_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     school = db.query(models.School).filter(models.School.id == school_id).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found")

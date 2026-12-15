@@ -133,7 +133,12 @@ def get_audit_logs(
 
 
 @router.get("/user/{user_id}", response_model=List[AuditLogResponse])
-def get_user_audit_logs(user_id: str, limit: int = 50, db: Session = Depends(get_db)):
+def get_user_audit_logs(
+    user_id: str,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     """Get audit logs for a specific user"""
     logs = (
         db.query(models.AuditLog)
@@ -165,7 +170,11 @@ def get_user_audit_logs(user_id: str, limit: int = 50, db: Session = Depends(get
 
 
 @router.get("/stats")
-def get_audit_stats(days: int = 7, db: Session = Depends(get_db)):
+def get_audit_stats(
+    days: int = 7,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     """Get audit statistics for dashboard"""
     since = datetime.utcnow() - timedelta(days=days)
     logs = db.query(models.AuditLog).filter(models.AuditLog.timestamp >= since).all()
@@ -197,7 +206,9 @@ def get_audit_stats(days: int = 7, db: Session = Depends(get_db)):
 
 
 @router.get("/actions")
-def get_available_actions():
+def get_available_actions(
+    current_user: models.User = Depends(get_current_user),
+):
     """Get list of auditable action types"""
     return {
         "actions": [

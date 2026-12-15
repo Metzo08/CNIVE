@@ -4,6 +4,7 @@ from typing import List, Optional
 from pydantic import BaseModel
 from database import get_db
 from app.models import models
+from app.utils.auth import get_current_user
 import uuid
 from datetime import datetime
 from enum import Enum
@@ -247,7 +248,11 @@ def sync_alerts_with_data(db: Session, notify: bool = True):
 
 
 @router.post("/", response_model=AlertResponse)
-def create_alert(alert: AlertCreate, db: Session = Depends(get_db)):
+def create_alert(
+    alert: AlertCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Create a new alert/notification manually"""
     alert_id = str(uuid.uuid4())
     new_alert = {
@@ -275,6 +280,7 @@ def get_alerts(
     skip: int = 0,
     limit: int = 25,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     """Get alerts with pagination support and level filtering"""
     sync_alerts_with_data(db, notify=True)
@@ -296,7 +302,10 @@ def get_alerts(
 
 
 @router.get("/unread-count")
-def get_unread_count(db: Session = Depends(get_db)):
+def get_unread_count(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Get count of unread alerts — lightweight, no simulated notifications"""
     sync_alerts_with_data(db, notify=False)
     unread = [a for a in alerts_registry.values() if not a["is_read"]]
@@ -314,7 +323,10 @@ def get_unread_count(db: Session = Depends(get_db)):
 
 
 @router.post("/{alert_id}/read")
-def mark_as_read(alert_id: str):
+def mark_as_read(
+    alert_id: str,
+    current_user: models.User = Depends(get_current_user),
+):
     """Mark an alert as read in registry"""
     for key, alert in alerts_registry.items():
         if alert["id"] == alert_id:
@@ -324,7 +336,10 @@ def mark_as_read(alert_id: str):
 
 
 @router.post("/mark-all-read")
-def mark_all_read(db: Session = Depends(get_db)):
+def mark_all_read(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Mark all current alerts as read"""
     sync_alerts_with_data(db, notify=False)
     for alert in alerts_registry.values():
@@ -333,7 +348,10 @@ def mark_all_read(db: Session = Depends(get_db)):
 
 
 @router.delete("/{alert_id}")
-def delete_alert(alert_id: str):
+def delete_alert(
+    alert_id: str,
+    current_user: models.User = Depends(get_current_user),
+):
     """Delete an alert from registry"""
     key_to_del = None
     for key, alert in alerts_registry.items():
@@ -348,7 +366,10 @@ def delete_alert(alert_id: str):
 
 # Automatic alert generation based on thresholds
 @router.post("/generate-vulnerability-alerts")
-def generate_vulnerability_alerts(db: Session = Depends(get_db)):
+def generate_vulnerability_alerts(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Scan for critical vulnerabilities and generate alerts"""
 
     critical_assessments = (
