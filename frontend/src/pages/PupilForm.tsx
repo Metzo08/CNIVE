@@ -41,6 +41,7 @@ const PupilForm: React.FC = () => {
         first_name: '',
         last_name: '',
         birth_date: '',
+        has_birth_certificate: true,
         gender: 'M',
         national_id: '',
         address: '',
@@ -79,6 +80,7 @@ const PupilForm: React.FC = () => {
                         first_name: data.first_name || '',
                         last_name: data.last_name || '',
                         birth_date: data.birth_date || '',
+                        has_birth_certificate: data.has_birth_certificate ?? true,
                         gender: data.gender || 'M',
                         national_id: data.national_id || '',
                         address: data.address || '',
@@ -180,8 +182,13 @@ const PupilForm: React.FC = () => {
                 }
             })
             
-            const calculatedAverage = totalBase > 0 ? (totalWeightedScore / totalBase) * 20 : 0
-            const finalFormData = { ...formData, academic_score: calculatedAverage.toFixed(2) }
+            const calculatedAverage = totalBase > 0 ? Number(((totalWeightedScore / totalBase) * 20).toFixed(2)) : (formData.academic_score !== '' ? Number(formData.academic_score) : null)
+            const finalFormData = {
+                ...formData,
+                birth_date: formData.birth_date || null,
+                has_birth_certificate: formData.has_birth_certificate,
+                academic_score: calculatedAverage
+            }
 
             const method = isEditing ? 'put' : 'post'
             const url = isEditing ? `/pupils/${id}` : '/pupils/'
@@ -279,9 +286,42 @@ const PupilForm: React.FC = () => {
                             <input type="text" name="last_name" value={formData.last_name} onChange={handleChange} className={inputClass} required />
                         </div>
                         <div>
-                            <label className={labelClass}>{t('pupils.form.birth_date')} *</label>
-                            <input type="date" name="birth_date" value={formData.birth_date} onChange={handleChange} className={inputClass} required />
+                            <label className={labelClass}>Extrait de naissance (État civil) *</label>
+                            <select
+                                name="has_birth_certificate"
+                                value={formData.has_birth_certificate ? 'true' : 'false'}
+                                onChange={(e) => {
+                                    const hasCert = e.target.value === 'true'
+                                    setFormData(prev => ({
+                                        ...prev,
+                                        has_birth_certificate: hasCert,
+                                        birth_date: hasCert ? prev.birth_date : prev.birth_date
+                                    }))
+                                }}
+                                className={inputClass}
+                            >
+                                <option value="true">Avec extrait de naissance</option>
+                                <option value="false">Sans extrait de naissance (Élève sans acte d'état civil)</option>
+                            </select>
                         </div>
+                        <div>
+                            <label className={labelClass}>
+                                {formData.has_birth_certificate ? `${t('pupils.form.birth_date')} *` : `${t('pupils.form.birth_date')} (facultatif)`}
+                            </label>
+                            <input
+                                type="date"
+                                name="birth_date"
+                                value={formData.birth_date}
+                                onChange={handleChange}
+                                className={inputClass}
+                                required={formData.has_birth_certificate}
+                            />
+                        </div>
+                        {!formData.has_birth_certificate && (
+                            <div className="md:col-span-2 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-xs font-bold">
+                                Cet élève sera enrôlé et signalé automatiquement comme sans extrait de naissance (vulnérabilité d'état civil). La date de naissance est facultative.
+                            </div>
+                        )}
                         <div>
                             <label className={labelClass}>{t('pupils.form.gender')} *</label>
                             <select name="gender" value={formData.gender} onChange={handleChange} className={inputClass} required>

@@ -344,7 +344,7 @@ def generate_pupil_report(
             Paragraph(
                 f"<b>{format_general('Date de naissance:')}</b>", styles["NCBody"]
             ),
-            str(pupil.birth_date),
+            str(pupil.birth_date) if pupil.birth_date else format_general("Sans extrait de naissance"),
             Paragraph(f"<b>{format_general('Sexe:')}</b>", styles["NCBody"]),
             format_name("Fille" if pupil.gender == "F" else "Garçon"),
         ],

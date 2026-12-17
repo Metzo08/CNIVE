@@ -14,8 +14,10 @@ interface Pupil {
     cnive_id: string
     first_name: string
     last_name: string
-    birth_date: string
+    birth_date?: string | null
+    has_birth_certificate?: boolean
     gender: string
+    grade?: string
     status: string
     photo_url?: string
     academic_score?: number
@@ -70,6 +72,7 @@ const PupilsList: React.FC = () => {
     const urlStatus = searchParams.get('status')
     const urlSearch = searchParams.get('search')
     const urlSchool = searchParams.get('school_id') || ''
+    const urlBirthCert = searchParams.get('has_birth_certificate') || ''
 
     // Charger la liste des écoles pour le sélecteur
     useEffect(() => {
@@ -98,7 +101,7 @@ const PupilsList: React.FC = () => {
         return () => clearTimeout(handler)
     }, [searchValue, debouncedSearch])
 
-    const updateFilters = (newParams: { status?: string | null; school_id?: string | null; search?: string | null }) => {
+    const updateFilters = (newParams: { status?: string | null; school_id?: string | null; search?: string | null; has_birth_certificate?: string | null }) => {
         const params = new URLSearchParams(searchParams)
         if (newParams.status !== undefined) {
             if (newParams.status) params.set('status', newParams.status)
@@ -112,6 +115,10 @@ const PupilsList: React.FC = () => {
             if (newParams.search) params.set('search', newParams.search)
             else params.delete('search')
         }
+        if (newParams.has_birth_certificate !== undefined) {
+            if (newParams.has_birth_certificate) params.set('has_birth_certificate', newParams.has_birth_certificate)
+            else params.delete('has_birth_certificate')
+        }
         navigate(params.toString() ? `/pupils?${params.toString()}` : '/pupils')
         setPage(1)
     }
@@ -123,13 +130,15 @@ const PupilsList: React.FC = () => {
             const searchParam = debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ''
             const statusParam = urlStatus ? `&status=${encodeURIComponent(urlStatus)}` : ''
             const schoolParam = urlSchool ? `&school_id=${encodeURIComponent(urlSchool)}` : ''
+            const birthCertParam = urlBirthCert ? `&has_birth_certificate=${encodeURIComponent(urlBirthCert)}` : ''
             
-            const pupilsUrl = `/pupils?skip=${skip}&limit=${pageSize}${searchParam}${statusParam}${schoolParam}`
+            const pupilsUrl = `/pupils?skip=${skip}&limit=${pageSize}${searchParam}${statusParam}${schoolParam}${birthCertParam}`
             
             const countParams = []
             if (urlStatus) countParams.push(`status=${encodeURIComponent(urlStatus)}`)
             if (debouncedSearch) countParams.push(`search=${encodeURIComponent(debouncedSearch)}`)
             if (urlSchool) countParams.push(`school_id=${encodeURIComponent(urlSchool)}`)
+            if (urlBirthCert) countParams.push(`has_birth_certificate=${encodeURIComponent(urlBirthCert)}`)
             const countUrl = `/pupils/count${countParams.length > 0 ? '?' + countParams.join('&') : ''}`
             
             const [pupilsRes, countRes] = await Promise.all([
@@ -138,7 +147,7 @@ const PupilsList: React.FC = () => {
             ])
 
             const pupilsData = Array.isArray(pupilsRes.data) ? pupilsRes.data : (pupilsRes.data?.pupils || [])
-            const serverCount = countRes.data?.count ?? (debouncedSearch || urlStatus || urlSchool ? pupilsData.length : 0)
+            const serverCount = countRes.data?.count ?? (debouncedSearch || urlStatus || urlSchool || urlBirthCert ? pupilsData.length : 0)
             
             setPupils(pupilsData)
             setTotalCount(serverCount)
@@ -150,7 +159,7 @@ const PupilsList: React.FC = () => {
         } finally {
             setLoading(false)
         }
-    }, [page, pageSize, debouncedSearch, urlStatus, urlSchool])
+    }, [page, pageSize, debouncedSearch, urlStatus, urlSchool, urlBirthCert])
 
     useEffect(() => {
         fetchPupils()
@@ -305,12 +314,40 @@ const PupilsList: React.FC = () => {
                     </select>
                     <ChevronRight className="absolute right-4 top-1/2 -translate-y-1/2 rotate-90 text-slate-400 pointer-events-none" size={16} />
                 </div>
+                {/* Filtre par État civil (Extrait de naissance) */}
+                <div className="relative min-w-[210px]">
+                    <AlertTriangle className="absolute left-4 top-1/2 -translate-y-1/2 text-amber-500 pointer-events-none" size={18} />
+                    <select
+                        value={urlBirthCert}
+                        onChange={(e) => updateFilters({ has_birth_certificate: e.target.value || null })}
+                        className="w-full border rounded-2xl py-4 pl-11 pr-10 font-bold text-sm outline-none cursor-pointer focus:ring-4 focus:ring-primary-500/10 transition-all appearance-none"
+                        style={{ backgroundColor: colors.card, borderColor: urlBirthCert === 'false' ? '#f59e0b' : colors.border, color: colors.text }}
+                    >
+                        <option value="">Tous les états civils</option>
+                        <option value="true">Avec extrait de naissance</option>
+                        <option value="false">Sans extrait de naissance</option>
+                    </select>
+                    <ChevronRight className="absolute right-4 top-1/2 -translate-y-1/2 rotate-90 text-slate-400 pointer-events-none" size={16} />
+                </div>
             </div>
 
             {/* Badges de filtres actifs */}
-            {(urlSchool || urlStatus || debouncedSearch) && (
+            {(urlSchool || urlStatus || debouncedSearch || urlBirthCert) && (
                 <div className="flex flex-wrap items-center gap-2 mb-8 p-3 rounded-2xl border bg-slate-500/5" style={{ borderColor: colors.border }}>
                     <span className="text-[10px] font-black tracking-wider text-slate-400 mr-1">Filtres actifs :</span>
+                    {urlBirthCert && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 font-bold text-xs">
+                            <AlertTriangle size={13} />
+                            <span>{urlBirthCert === 'false' ? 'Sans extrait de naissance' : 'Avec extrait de naissance'}</span>
+                            <button
+                                onClick={() => updateFilters({ has_birth_certificate: null })}
+                                className="hover:text-red-500 ml-1 text-sm font-black"
+                                title="Enlever ce filtre"
+                            >
+                                ×
+                            </button>
+                        </span>
+                    )}
                     {urlSchool && (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-500/15 border border-primary-500/30 text-primary-500 font-bold text-xs">
                             <SchoolIcon size={13} />
@@ -376,7 +413,7 @@ const PupilsList: React.FC = () => {
                             <Users size={64} className="mx-auto text-slate-300 mb-6" />
                             <h3 className="text-xl font-black mb-2">{t('common.no_data')}</h3>
                             <p className="font-medium" style={{ color: colors.textSecondary }}>{t('pupils.search_empty') || 'Aucun élève ne correspond à vos critères.'}</p>
-                            {(urlSchool || urlStatus || debouncedSearch) && (
+                            {(urlSchool || urlStatus || debouncedSearch || urlBirthCert) && (
                                 <button
                                     onClick={() => {
                                         setSearchValue('');
@@ -543,6 +580,16 @@ const PupilsList: React.FC = () => {
                                         <span className="px-3 py-1.5 rounded-lg text-[10px] font-black tracking-wider bg-primary-500/10 text-primary-500 border border-primary-500/20">
                                             {pupil.gender === 'F' ? t('gender.female') : t('gender.male')}
                                         </span>
+                                        {pupil.grade && (
+                                            <span className="px-3 py-1.5 rounded-lg text-[10px] font-black tracking-wider bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                                                {pupil.grade}
+                                            </span>
+                                        )}
+                                        {pupil.has_birth_certificate === false && (
+                                            <span className="px-3 py-1.5 rounded-lg text-[10px] font-black tracking-wider bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                                                ⚠️ Sans extrait de naissance
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             ))}

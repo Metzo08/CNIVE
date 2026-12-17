@@ -20,7 +20,8 @@ interface Pupil {
     cnive_id: string
     first_name: string
     last_name: string
-    birth_date: string
+    birth_date?: string | null
+    has_birth_certificate?: boolean
     gender: string
     address: string
     grade: string
@@ -217,6 +218,11 @@ const PupilProfile: React.FC = () => {
                             <span className="bg-white/20 backdrop-blur-md px-3.5 py-1.5 rounded-xl text-xs font-black tracking-wider flex items-center gap-1.5">
                                 <Shield size={14}/> {pupil.grade || 'Non assigné'}
                             </span>
+                            {pupil.has_birth_certificate === false && (
+                                <span className="bg-amber-400 text-slate-950 px-3.5 py-1.5 rounded-xl text-xs font-black tracking-wider flex items-center gap-1.5 shadow-md">
+                                    <AlertTriangle size={14}/> Sans extrait de naissance
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -287,7 +293,24 @@ const PupilProfile: React.FC = () => {
                                 <div><p className="text-xs font-black text-primary-500 tracking-wider mb-1">{t('pupils.form.first_name')}</p><p className="text-lg md:text-xl font-black">{pupil.first_name}</p></div>
                                 <div><p className="text-xs font-black text-primary-500 tracking-wider mb-1">{t('pupils.form.last_name')}</p><p className="text-lg md:text-xl font-black">{pupil.last_name}</p></div>
                                 <div><p className="text-xs font-black text-primary-500 tracking-wider mb-1">{t('pupils.form.gender')}</p><p className="text-lg md:text-xl font-black">{pupil.gender === 'F' ? t('gender.female') : t('gender.male')}</p></div>
-                                <div><p className="text-xs font-black text-primary-500 tracking-wider mb-1">{t('pupils.form.birth_date')}</p><p className="text-lg md:text-xl font-black">{new Date(pupil.birth_date).toLocaleDateString()}</p></div>
+                                <div>
+                                    <p className="text-xs font-black text-primary-500 tracking-wider mb-1">{t('pupils.form.birth_date')}</p>
+                                    <p className="text-lg md:text-xl font-black">
+                                        {pupil.birth_date ? new Date(pupil.birth_date).toLocaleDateString('fr-FR') : 'Non renseignée (Sans extrait)'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-xs font-black text-primary-500 tracking-wider mb-1">Extrait de naissance (État civil)</p>
+                                    {pupil.has_birth_certificate === false ? (
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 text-xs font-black">
+                                            <AlertTriangle size={14} /> Sans extrait de naissance (À régulariser)
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-xs font-black">
+                                            <CheckCircle2 size={14} /> Avec extrait de naissance
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         </div>
                         <div className="border-t lg:border-t-0 lg:border-l border-slate-200/50 dark:border-white/5 pt-8 lg:pt-0 lg:pl-12">

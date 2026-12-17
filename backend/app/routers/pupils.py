@@ -5,7 +5,8 @@ from typing import List, Optional
 from database import get_db
 from app.models import models
 from app.schemas import schemas
-from app.utils.auth import get_current_user
+from app.utils.auth import get_current_user, require_admin
+from pydantic import BaseModel
 from app.routers.audit import log_action
 from app.utils.scoping import apply_pupil_scope, verify_pupil_access
 import uuid
@@ -20,7 +21,11 @@ def generate_unique_cnive_id(db: Session, year: int = 2026) -> str:
     """
     try:
         res = db.execute(text("SELECT nextval('cnive_id_seq')")).scalar()
-        return f"CNIVE-{year}-{str(res).zfill(6)}"
+        candidate = f"CNIVE-{year}-{str(res).zfill(6)}"
+        while db.query(models.Pupil).filter(models.Pupil.cnive_id == candidate).first():
+            res = db.execute(text("SELECT nextval('cnive_id_seq')")).scalar()
+            candidate = f"CNIVE-{year}-{str(res).zfill(6)}"
+        return candidate
     except Exception:
         db.rollback()
         count = db.query(models.Pupil).count()
@@ -83,6 +88,7 @@ def get_pupils(
     search: Optional[str] = None,
     status: Optional[str] = None,
     school_id: Optional[uuid.UUID] = None,
+    has_birth_certificate: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
     request: Request = None,
@@ -98,6 +104,7 @@ def get_pupils(
             "search": search,
             "status": status,
             "school_id": str(school_id) if school_id else None,
+            "has_birth_certificate": has_birth_certificate,
             "limit": limit,
         },
     )
@@ -107,6 +114,9 @@ def get_pupils(
 
     if school_id:
         query = query.filter(models.Pupil.school_id == school_id)
+
+    if has_birth_certificate is not None:
+        query = query.filter(models.Pupil.has_birth_certificate == has_birth_certificate)
 
     if status:
         status_upper = status.upper()
@@ -166,6 +176,7 @@ def get_pupils_count(
     status: Optional[str] = None,
     search: Optional[str] = None,
     school_id: Optional[uuid.UUID] = None,
+    has_birth_certificate: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
     request: Request = None,
@@ -175,6 +186,9 @@ def get_pupils_count(
 
     if school_id:
         query = query.filter(models.Pupil.school_id == school_id)
+
+    if has_birth_certificate is not None:
+        query = query.filter(models.Pupil.has_birth_certificate == has_birth_certificate)
 
     if status:
         status_upper = status.upper()
@@ -267,8 +281,12 @@ def update_pupil(
     verify_pupil_access(pupil, current_user)
     verify_pupil_access(pupil, current_user)
 
-    for key, value in pupil_update.dict().items():
-        if hasattr(pupil, key) and value is not None:
+    update_data = pupil_update.dict()
+    for key, value in update_data.items():
+        if key == "birth_date":
+            # Allow clearing birth_date when switching to has_birth_certificate=False
+            setattr(pupil, key, value)
+        elif hasattr(pupil, key) and value is not None:
             setattr(pupil, key, value)
 
     db.commit()
@@ -394,3 +412,71 @@ def anonymize_pupil(
     )
 
     return {"success": True, "message": "Dossier élève anonymisé avec succès"}
+
+
+class PromoteSchoolRequest(BaseModel):
+    school_code: str
+    force: bool = False
+
+
+GRADE_PROMOTION_ORDER = [
+    ("CM1", "CM2"),
+    ("CE2", "CM1"),
+    ("CE1", "CE2"),
+    ("CP", "CE1"),
+    ("CI", "CP"),
+]
+
+
+@router.post("/promote-school-grades")
+def promote_school_grades(
+    payload: PromoteSchoolRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+    request: Request = None,
+):
+    """Promeut de manière atomique et idempotente les classes 2025 -> 2026 pour une école donnée."""
+    school = db.query(models.School).filter(models.School.code == payload.school_code).first()
+    if not school:
+        raise HTTPException(status_code=404, detail=f"École introuvable : {payload.school_code}")
+
+    existing_cm2 = (
+        db.query(models.Pupil)
+        .filter(
+            models.Pupil.school_id == school.id,
+            models.Pupil.grade.ilike("CM2%"),
+        )
+        .count()
+    )
+    if existing_cm2 > 0 and not payload.force:
+        raise HTTPException(
+            status_code=409,
+            detail=f"L'école {school.name} contient déjà {existing_cm2} élève(s) en CM2. Promotion annulée pour éviter un doublon.",
+        )
+
+    moved = {}
+    for src_grade, dst_grade in GRADE_PROMOTION_ORDER:
+        updated = (
+            db.query(models.Pupil)
+            .filter(
+                models.Pupil.school_id == school.id,
+                models.Pupil.grade == src_grade,
+            )
+            .update({models.Pupil.grade: dst_grade}, synchronize_session=False)
+        )
+        moved[f"{src_grade}->{dst_grade}"] = updated
+
+    db.commit()
+
+    log_action(
+        db,
+        models.AuditActionType.SYSTEM,
+        user_id=str(current_user.id),
+        user_email=current_user.email,
+        resource_type="school",
+        resource_id=str(school.id),
+        ip_address=request.client.host if request and request.client else None,
+        metadata={"action": "promote_school_grades", "school_code": payload.school_code, "moved": moved},
+    )
+
+    return {"success": True, "school_code": school.code, "school_name": school.name, "moved": moved}

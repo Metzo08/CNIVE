@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, List
 from datetime import datetime, date
 import uuid
@@ -46,7 +46,8 @@ class TokenData(BaseModel):
 class PupilBase(BaseModel):
     first_name: str
     last_name: str
-    birth_date: date
+    birth_date: Optional[date] = None
+    has_birth_certificate: bool = True
     gender: str
     national_id: Optional[str] = None
     address: Optional[str] = None
@@ -56,6 +57,20 @@ class PupilBase(BaseModel):
     contact_parent2_phone: Optional[str] = None
     grade: Optional[str] = None
     academic_score: Optional[float] = None
+
+    @field_validator("birth_date", mode="before")
+    @classmethod
+    def empty_birth_date_to_none(cls, v):
+        if v == "" or v is None:
+            return None
+        return v
+
+    @field_validator("academic_score", mode="before")
+    @classmethod
+    def empty_academic_score_to_none(cls, v):
+        if v == "" or v is None:
+            return None
+        return v
 
 
 class AcademicRecordBase(BaseModel):

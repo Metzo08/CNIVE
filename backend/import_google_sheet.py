@@ -97,8 +97,30 @@ def import_school_sheet(file_or_url: str, school_code: str, school_name: str):
                     gender = "F" if val.startswith("F") else "M"
                     break
 
-            # Birth date
-            birth_date = date(2015, 1, 1)
+            # Birth date & birth certificate status
+            birth_date = None
+            has_birth_certificate = True
+            for col in ["Statut État Civil", "Extrait de naissance", "has_birth_certificate"]:
+                if col in df.columns and pd.notna(row.get(col)):
+                    val = str(row.get(col)).strip().lower()
+                    if "sans" in val or val in ["false", "0", "non"]:
+                        has_birth_certificate = False
+                    break
+
+            for col in ["Date de Naissance", "Naissance", "birth_date"]:
+                if col in df.columns and pd.notna(row.get(col)):
+                    raw_d = str(row.get(col)).strip()
+                    if raw_d and raw_d.lower() not in ["sans extrait", "nan", "none", ""]:
+                        try:
+                            birth_date = pd.to_datetime(raw_d).date()
+                        except Exception:
+                            birth_date = None
+                    elif raw_d.lower() == "sans extrait":
+                        has_birth_certificate = False
+                    break
+
+            if has_birth_certificate and birth_date is None:
+                birth_date = date(2015, 1, 1)
 
             # Photo URL
             photo_url = None
@@ -114,6 +136,7 @@ def import_school_sheet(file_or_url: str, school_code: str, school_name: str):
                 first_name=first_name,
                 last_name=last_name,
                 birth_date=birth_date,
+                has_birth_certificate=has_birth_certificate,
                 gender=gender,
                 grade=grade,
                 address=f"Pikine, {school.name}",

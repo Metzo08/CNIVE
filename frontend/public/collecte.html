@@ -101,6 +101,11 @@
         <span class="w-2.5 h-2.5 rounded-full bg-yellow-400 animate-pulse" id="statusDot"></span>
         <span id="statusText">Initialisation...</span>
       </div>
+      <div class="mt-3">
+        <button type="button" onclick="shareOnWhatsApp()" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-extrabold bg-green-900 bg-opacity-50 hover:bg-opacity-80 text-white border border-white border-opacity-30 transition">
+          <span>📲 Partager cet outil sur WhatsApp</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -167,23 +172,38 @@
             <label class="block lbl-high-contrast mb-1">Niveau</label>
             <select id="niveau" required class="w-full p-3 custom-input">
               <option value="CI">CI</option>
-              <option value="CP">CP</option>
+              <option value="CP" selected>CP</option>
               <option value="CE1">CE1</option>
               <option value="CE2">CE2</option>
               <option value="CM1">CM1</option>
+              <option value="CM1 A">CM1 A</option>
+              <option value="CM1 B">CM1 B</option>
               <option value="CM2">CM2</option>
+              <option value="CM2 A">CM2 A</option>
+              <option value="CM2 B">CM2 B</option>
             </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block lbl-high-contrast mb-1">Extrait de naissance (État civil) *</label>
+          <select id="statut_extrait" required onchange="toggleBirthCertificateMode()" class="w-full p-3 custom-input">
+            <option value="Avec extrait de naissance">Avec extrait de naissance</option>
+            <option value="Sans extrait de naissance">Sans extrait de naissance (Élève sans papier d'état civil)</option>
+          </select>
+          <div id="noCertAlert" class="hidden mt-2 p-2.5 rounded-xl bg-yellow-500 bg-opacity-15 border border-yellow-500 border-opacity-40 text-yellow-300 text-xs font-bold">
+            ⚠️ Élève signalé sans extrait de naissance : l'enrôlement reste autorisé et la date de naissance devient facultative.
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-4">
           <div>
-            <label class="block lbl-high-contrast mb-1">Naissance</label>
+            <label id="naissanceLabel" class="block lbl-high-contrast mb-1">Naissance</label>
             <input type="date" id="naissance" required class="w-full p-3 custom-input">
           </div>
           <div>
-            <label class="block lbl-high-contrast mb-1">Tél Tuteur</label>
-            <input type="tel" id="telephone" placeholder="77XXXXXXX" required pattern="^(77|78|76|70|75)[0-9]{7}$" class="w-full p-3 custom-input">
+            <label class="block lbl-high-contrast mb-1">Tél Tuteur (optionnel)</label>
+            <input type="tel" id="telephone" placeholder="77XXXXXXX" pattern="^((77|78|76|70|75)[0-9]{7})?$" class="w-full p-3 custom-input">
           </div>
         </div>
       </div>
@@ -639,6 +659,7 @@
         first_name: document.getElementById('prenom').value.trim(),
         gender: document.getElementById('sexe').value,
         birth_date: document.getElementById('naissance').value,
+        birth_certificate_status: document.getElementById('statut_extrait').value,
         grade: document.getElementById('niveau').value,
         tutor_phone: document.getElementById('telephone').value,
         economic: parseInt(document.getElementById('v_economique').value),
@@ -706,9 +727,36 @@
       }
     }
 
+    function toggleBirthCertificateMode() {
+      const val = document.getElementById('statut_extrait').value;
+      const isWithout = val.toLowerCase().indexOf('sans') > -1;
+      const dobInput = document.getElementById('naissance');
+      const dobLabel = document.getElementById('naissanceLabel');
+      const alertBox = document.getElementById('noCertAlert');
+      if (isWithout) {
+        dobInput.required = false;
+        dobLabel.innerText = 'Naissance (facultatif)';
+        alertBox.classList.remove('hidden');
+      } else {
+        dobInput.required = true;
+        dobLabel.innerText = 'Naissance';
+        alertBox.classList.add('hidden');
+      }
+    }
+
+    function shareOnWhatsApp() {
+      const text = encodeURIComponent(
+        "Outil de collecte CNIVE 2026 (avec ou sans extrait de naissance) :\n" + window.location.href
+      );
+      window.open("https://wa.me/?text=" + text, "_blank");
+    }
+
     function resetForm() {
       document.getElementById('nom').value = "";
       document.getElementById('prenom').value = "";
+      document.getElementById('naissance').value = "";
+      document.getElementById('statut_extrait').value = "Avec extrait de naissance";
+      toggleBirthCertificateMode();
       document.getElementById('telephone').value = "";
       removePhoto();
       
@@ -751,9 +799,11 @@
         
         const total = record.economic + record.school_score + record.health_nutrition + record.family_social + record.protection + record.environmental;
         
+        const isNoCert = (record.birth_certificate_status || '').toLowerCase().indexOf('sans') > -1;
+        const noCertBadge = isNoCert ? '<span class="ml-1 px-1.5 py-0.5 bg-red-900 text-red-200 rounded text-[9px]">Sans extrait</span>' : '';
         tr.innerHTML = `
           <td class="py-2.5 font-mono text-gray-400 pr-2">${record.id.slice(-7)}</td>
-          <td class="py-2.5 font-bold text-white pr-2">${record.first_name} ${record.last_name}</td>
+          <td class="py-2.5 font-bold text-white pr-2">${record.first_name} ${record.last_name}${noCertBadge}</td>
           <td class="py-2.5 text-gray-300 text-[11px] pr-2">${record.school}</td>
           <td class="py-2.5 text-center font-black text-emerald-400 pr-2">${total}</td>
           <td class="py-2.5 text-right">
@@ -790,7 +840,7 @@
       }
       
       let csvContent = "\uFEFF"; // BOM UTF-8
-      csvContent += "Identifiant temporaire;Date Saisie;Etablissement;Nom;Prenom;Sexe;Date Naissance;Niveau;Telephone;V Economique;V Scolaire;V Sanitaire;V Familiale;V Protection;V Environnementale;Score Global;Moyenne;Classification;Photo Incluse\r\n";
+      csvContent += "Identifiant temporaire;Date Saisie;Etablissement;Nom;Prenom;Sexe;Statut Etat Civil;Date Naissance;Niveau;Telephone;V Economique;V Scolaire;V Sanitaire;V Familiale;V Protection;V Environnementale;Score Global;Moyenne;Classification;Photo Incluse\r\n";
       
       records.forEach(r => {
         const scoreGlobal = r.economic + r.school_score + r.health_nutrition + r.family_social + r.protection + r.environmental;
@@ -811,7 +861,8 @@
           `"${r.last_name.replace(/'/g, '""')}"`,
           `"${r.first_name.replace(/'/g, '""')}"`,
           r.gender,
-          r.birth_date,
+          `"${(r.birth_certificate_status || 'Avec extrait de naissance').replace(/'/g, '""')}"`,
+          r.birth_date || "Sans extrait",
           r.grade,
           r.tutor_phone,
           r.economic,
