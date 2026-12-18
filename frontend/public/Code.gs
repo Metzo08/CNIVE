@@ -42,21 +42,26 @@ function showWebAppLink() {
     SpreadsheetApp.getUi().alert("Veuillez déployer le script en tant qu'Application Web pour obtenir le lien mobile.");
     return;
   }
-  var waMsg = encodeURIComponent(
-    "Collecte FEV CNIVE 2026 : ouvrez ce lien sur votre téléphone pour enrôler les élèves (avec ou sans extrait de naissance) et prendre la photo :\n" + url
-  );
-  var waUrl = "https://wa.me/?text=" + waMsg;
+  var waPlain = "Collecte FEV CNIVE 2026 : ouvrez ce lien sur votre téléphone pour enrôler les élèves (avec ou sans extrait de naissance) et prendre la photo :\n" + url;
+  var waMsg = encodeURIComponent(waPlain);
+  var waUrl = "https://api.whatsapp.com/send?text=" + waMsg;
 
   var html = HtmlService.createHtmlOutput(
-    '<div style="font-family:sans-serif;padding:8px;">' +
-    '<p style="margin-bottom:10px;">Ouvrez ce lien sur smartphone ou partagez-le sur WhatsApp aux enquêteurs / directeurs :</p>' +
-    '<div style="display:flex;gap:10px;margin-bottom:14px;">' +
-    '  <a href="' + url + '" target="_blank" style="padding:10px 14px;border-radius:8px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:bold;">Ouvrir l\'application</a>' +
-    '  <a href="' + waUrl + '" target="_blank" style="padding:10px 14px;border-radius:8px;background:#16a34a;color:#fff;text-decoration:none;font-weight:bold;">📲 Envoyer sur WhatsApp</a>' +
+    '<div style="font-family:sans-serif;padding:6px;box-sizing:border-box;">' +
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#1e293b;">Ouvrez ce lien sur smartphone ou partagez-le sur WhatsApp aux enquêteurs / directeurs :</p>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+    '  <a href="' + url + '" target="_blank" rel="noopener noreferrer" style="padding:9px 12px;border-radius:8px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:bold;font-size:13px;">Ouvrir l\'application</a>' +
+    '  <a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" style="padding:9px 12px;border-radius:8px;background:#16a34a;color:#fff;text-decoration:none;font-weight:bold;font-size:13px;">📲 Envoyer sur WhatsApp</a>' +
+    '  <button type="button" onclick="copyText(\'urlBox\')" style="padding:9px 12px;border-radius:8px;background:#0f172a;color:#fff;border:none;font-weight:bold;font-size:13px;cursor:pointer;">📋 Copier le lien</button>' +
+    '  <button type="button" onclick="copyText(\'waBox\')" style="padding:9px 12px;border-radius:8px;background:#059669;color:#fff;border:none;font-weight:bold;font-size:13px;cursor:pointer;">📋 Copier message WhatsApp</button>' +
     '</div>' +
-    '<input type="text" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" readonly value="' + url + '" onclick="this.select();"/>' +
+    '<input id="urlBox" type="text" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" readonly value="' + url + '" onclick="this.select();"/>' +
+    '<textarea id="waBox" style="position:absolute;left:-9999px;top:-9999px;" readonly>' + waPlain.replace(/</g, '&lt;') + '</textarea>' +
+    '<p id="copyMsg" style="margin:8px 0 0 0;font-size:12px;font-weight:bold;color:#16a34a;min-height:16px;"></p>' +
+    '<p style="margin:6px 0 0 0;font-size:11px;color:#64748b;">Astuce : si un message Google Drive apparaît sur PC multi-comptes, déployez avec Accès = « Tout le monde » et testez sur téléphone ou navigation privée.</p>' +
+    '<script>function copyText(id){var el=document.getElementById(id);el.select();el.setSelectionRange(0,99999);try{navigator.clipboard.writeText(el.value);}catch(e){document.execCommand("copy");}document.getElementById("copyMsg").innerText="✓ Copié dans le presse-papiers !";}</script>' +
     '</div>'
-  ).setWidth(500).setHeight(230);
+  ).setWidth(520).setHeight(270);
   SpreadsheetApp.getUi().showModalDialog(html, "📱 Lien de saisie Mobile & WhatsApp");
 }
 
