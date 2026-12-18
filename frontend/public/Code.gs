@@ -148,7 +148,10 @@ function applySheetFormattingAndRules_(sheet, sep, maxRows, preserveExistingData
     SpreadsheetApp.newDataValidation().requireValueInList(GRADES_LIST, true).setAllowInvalid(true).build()
   );
 
-  var scoresList = Array.from({ length: 20 }, function (_, idx) { return (idx + 1).toString(); });
+  var scoresList = [];
+  for (var sc = 1; sc <= 20; sc++) {
+    scoresList.push(String(sc));
+  }
   sheet.getRange(startRow, 8, numRows, 6).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(scoresList, true).setAllowInvalid(true).build()
   );
@@ -352,6 +355,14 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+function padZero5_(num) {
+  var s = String(num);
+  while (s.length < 5) {
+    s = "0" + s;
+  }
+  return s;
+}
+
 function savePupilFromMobile(data) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -394,7 +405,7 @@ function savePupilFromMobile(data) {
       }
     }
 
-    var formattedId = "CN-2026-" + String(maxIdNum + 1).padStart(5, '0');
+    var formattedId = "CN-2026-" + padZero5_(maxIdNum + 1);
     var sep = getFormulaSeparator();
 
     var rowLeft = [
